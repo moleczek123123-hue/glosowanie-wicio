@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Głosujcie na Wicia już dziś!</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #f8fafc;
+      padding: 20px;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 40px 32px;
+      max-width: 480px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+    }
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 28px;
+      line-height: 1.2;
+      color: #38bdf8;
+    }
+    .buttons {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      margin-bottom: 28px;
+    }
+    button {
+      flex: 1;
+      padding: 16px 24px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.2s ease;
+    }
+    button:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .btn-tak {
+      background: #22c55e;
+      color: #052e16;
+    }
+    .btn-nie {
+      background: #ef4444;
+      color: #450a0a;
+    }
+    .results {
+      background: #0f172a;
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      justify-content: space-around;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .stat-label {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .stat-value {
+      font-size: 2rem;
+      font-weight: 800;
+    }
+    .stat-tak {
+      color: #4ade80;
+    }
+    .stat-nie {
+      color: #f87171;
+    }
+    .bar-wrap {
+      height: 10px;
+      background: #334155;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+    }
+    .bar-tak {
+      background: #22c55e;
+      height: 100%;
+      width: 50%;
+      transition: width 0.4s ease;
+    }
+    .bar-nie {
+      background: #ef4444;
+      height: 100%;
+      width: 50%;
+      transition: width 0.4s ease;
+    }
+    .status {
+      margin-top: 16px;
+      font-size: 0.9rem;
+      color: #94a3b8;
+      min-height: 1.2em;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Głosujcie na Wicia już dziś!</h1>
+
+    <div class="buttons">
+      <button id="btn-tak" class="btn-tak" onclick="oddajGlos('tak')">TAK</button>
+      <button id="btn-nie" class="btn-nie" onclick="oddajGlos('nie')">NIE</button>
+    </div>
+
+    <div class="results">
+      <div class="stat">
+        <span class="stat-label">Głosy na TAK</span>
+        <span id="licznik-tak" class="stat-value stat-tak">...</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Głosy na NIE</span>
+        <span id="licznik-nie" class="stat-value stat-nie">...</span>
+      </div>
+    </div>
+
+    <div class="bar-wrap" aria-hidden="true">
+      <div id="bar-tak" class="bar-tak"></div>
+      <div id="bar-nie" class="bar-nie"></div>
+    </div>
+
+    <p id="status" class="status"></p>
+  </div>
+
+  <script>
+    const DB_URL = "https://glosowanie-wicio-default-rtdb.firebaseio.com";
+
+    const btnTak = document.getElementById("btn-tak");
+    const btnNie = document.getElementById("btn-nie");
+    const licznikTak = document.getElementById("licznik-tak");
+    const licznikNie = document.getElementById("licznik-nie");
+    const barTak = document.getElementById("bar-tak");
+    const barNie = document.getElementById("bar-nie");
+    const statusText = document.getElementById("status");
+
+    if (localStorage.getItem("zaglosowano_na_wicia")) {
+      zablokujPrzyciski("Dziękujemy! Twój głos został już zapisany.");
+    }
+
+    function zablokujPrzyciski(komunikat) {
+      btnTak.disabled = true;
+      btnNie.disabled = true;
+      statusText.textContent = komunikat;
+    }
+
+    function aktualizujWidok(tak, nie) {
+      licznikTak.textContent = tak;
+      licznikNie.textContent = nie;
+      const suma = tak + nie;
+      if (suma > 0) {
+        const procTak = (tak / suma) * 100;
+        barTak.style.width = `${procTak}%`;
+        barNie.style.width = `${100 - procTak}%`;
+      }
+    }
+
+    async function pobierzWyniki() {
+      try {
+        const res = await fetch(`${DB_URL}/glosy.json`);
+        const data = await res.json();
+        const tak = Number(data?.tak || 0);
+        const nie = Number(data?.nie || 0);
+        aktualizujWidok(tak, nie);
+      } catch (e) {
+        licznikTak.textContent = "0";
+        licznikNie.textContent = "0";
+        statusText.textContent = "Błąd odczytu wyników z bazy Firebase.";
+      }
+    }
+
+    async function zwiekszLicznik(wybor, proba = 1) {
+      const url = `${DB_URL}/glosy/${wybor}.json`;
+      const getRes = await fetch(url, { headers: { "X-Firebase-ETag": "true" } });
+      const etag = getRes.headers.get("ETag");
+      const aktualna = Number((await getRes.json()) || 0);
+
+      const putRes = await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "if-match": etag
+        },
+        body: JSON.stringify(aktualna + 1)
+      });
+
+      if (putRes.status === 412 && proba < 5) {
+        return zwiekszLicznik(wybor, proba + 1);
+      }
+      if (!putRes.ok) {
+        throw new Error("Błąd zapisu");
+      }
+    }
+
+    async function oddajGlos(wybor) {
+      if (localStorage.getItem("zaglosowano_na_wicia")) return;
+
+      btnTak.disabled = true;
+      btnNie.disabled = true;
+      statusText.textContent = "Zapisywanie głosu...";
+
+      try {
+        await zwiekszLicznik(wybor);
+        localStorage.setItem("zaglosowano_na_wicia", wybor);
+        await pobierzWyniki();
+        zablokujPrzyciski(`Zagłosowano: ${wybor.toUpperCase()}. Dziękujemy!`);
+      } catch (e) {
+        btnTak.disabled = false;
+        btnNie.disabled = false;
+        statusText.textContent = "Nie udało się zapisać głosu. Sprawdź reguły Firebase.";
+      }
+    }
+
+    pobierzWyniki();
+    setInterval(pobierzWyniki, 4000);
+  </script>
+</body>
+</html>
